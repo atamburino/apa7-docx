@@ -1,3 +1,4 @@
+import shutil
 import struct
 import subprocess
 import sys
@@ -309,8 +310,8 @@ def test_cli(paper: Path, tmp_path: Path):
 
 
 def test_cli_console_script(paper: Path, tmp_path: Path):
-    exe = Path(sys.executable).parent / "apa7-docx"
-    if not exe.exists():
+    exe = shutil.which("apa7-docx", path=str(Path(sys.executable).parent))
+    if exe is None:
         pytest.skip("console script not installed")
     out = tmp_path / "script.docx"
     result = subprocess.run([str(exe), str(paper), "-o", str(out), "--font-size", "11"], capture_output=True, text=True)
