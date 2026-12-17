@@ -1,0 +1,22 @@
+name: Build APA 7 docx
+
+on:
+  pull_request:
+    paths:
+      - "**/assignment.md"
+      - "**/*.png"
+      - "**/*.jpg"
+      - "**/*.jpeg"
+      - "**/*.gif"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: docx-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: atamburino/apa7-docx/.github/workflows/build-docx.yml@main
