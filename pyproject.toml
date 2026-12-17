@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "apa7-docx"
+version = "0.1.0"
+description = "Convert Markdown assignments with YAML frontmatter into APA 7 Word documents."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "python-docx>=1.1.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+apa7-docx = "apa7_docx.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/apa7_docx"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

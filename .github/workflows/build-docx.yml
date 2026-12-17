@@ -1,0 +1,109 @@
+name: Build APA 7 docx
+
+on:
+  workflow_call:
+    inputs:
+      input_path:
+        description: Path to the Markdown file in the calling repo (for example week1/1-3-data-modeling/assignment.md)
+        required: true
+        type: string
+      output_path:
+        description: Where to write the .docx (defaults to input_path with a .docx extension)
+        required: false
+        type: string
+        default: ""
+      font:
+        description: Font name (Times New Roman, Calibri, Arial, Georgia, Lucida Sans Unicode)
+        required: false
+        type: string
+        default: "Times New Roman"
+      font_size:
+        description: Font size in points
+        required: false
+        type: string
+        default: "12"
+      artifact_name:
+        description: Name of the uploaded artifact
+        required: false
+        type: string
+        default: "apa7-docx"
+  workflow_dispatch:
+    inputs:
+      input_path:
+        description: Path to the Markdown file
+        required: true
+        type: string
+        default: "assignment.md"
+      output_path:
+        description: Where to write the .docx (defaults to input_path with a .docx extension)
+        required: false
+        type: string
+        default: ""
+      font:
+        description: APA 7 font
+        required: false
+        type: choice
+        default: "Times New Roman"
+        options:
+          - "Times New Roman"
+          - "Calibri"
+          - "Arial"
+          - "Georgia"
+          - "Lucida Sans Unicode"
+      font_size:
+        description: Font size in points
+        required: false
+        type: string
+        default: "12"
+      artifact_name:
+        description: Name of the uploaded artifact
+        required: false
+        type: string
+        default: "apa7-docx"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install apa7-docx
+        run: python -m pip install "git+https://github.com/atamburino/apa7-docx.git"
+
+      - name: Generate docx
+        id: generate
+        env:
+          INPUT_PATH: ${{ inputs.input_path }}
+          OUTPUT_PATH: ${{ inputs.output_path }}
+          FONT: ${{ inputs.font }}
+          FONT_SIZE: ${{ inputs.font_size }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OUTPUT_PATH}" ]; then
+            OUTPUT_PATH="${INPUT_PATH%.*}.docx"
+          fi
+          args=("${INPUT_PATH}" -o "${OUTPUT_PATH}")
+          if [ -n "${FONT}" ]; then
+            args+=(--font "${FONT}")
+          fi
+          if [ -n "${FONT_SIZE}" ]; then
+            args+=(--font-size "${FONT_SIZE}")
+          fi
+          apa7-docx "${args[@]}"
+          echo "output=${OUTPUT_PATH}" >> "${GITHUB_OUTPUT}"
+
+      - name: Upload docx
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: ${{ steps.generate.outputs.output }}
+          if-no-files-found: error
