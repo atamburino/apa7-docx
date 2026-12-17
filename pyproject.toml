@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "apa7-docx"
+version = "0.1.0"
+description = "Build APA 7 student papers as .docx files from Markdown."
+readme = "README.md"
+requires-python = ">=3.9"
+authors = [{ name = "Andrew Tamburino" }]
+keywords = ["apa", "apa7", "docx", "markdown", "student-paper"]
+dependencies = [
+    "python-docx>=1.1.0",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+apa7-docx = "apa7_docx.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/atamburino/apa7-docx"
+Repository = "https://github.com/atamburino/apa7-docx"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

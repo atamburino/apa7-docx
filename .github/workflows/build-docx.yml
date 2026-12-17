@@ -1,0 +1,150 @@
+name: Build APA 7 docx
+
+on:
+  workflow_call:
+    inputs:
+      source:
+        description: Markdown path or glob to convert
+        type: string
+        required: false
+        default: "**/assignment.md"
+      output:
+        description: File name for a single converted paper (written under dist/)
+        type: string
+        required: false
+        default: ""
+      font:
+        description: "APA 7 font (Times New Roman, Calibri, Arial, Georgia, Lucida Sans Unicode)"
+        type: string
+        required: false
+        default: "Times New Roman"
+      font_size:
+        description: Font size in points
+        type: string
+        required: false
+        default: "12"
+      artifact_name:
+        description: Name of the uploaded workflow artifact
+        type: string
+        required: false
+        default: apa7-docx
+      package_ref:
+        description: Git ref installed when this workflow runs outside the apa7-docx repo
+        type: string
+        required: false
+        default: main
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Markdown path or glob to convert
+        type: string
+        required: false
+        default: "**/assignment.md"
+      output:
+        description: File name for a single converted paper (written under dist/)
+        type: string
+        required: false
+        default: ""
+      font:
+        description: APA 7 font
+        type: choice
+        required: true
+        default: "Times New Roman"
+        options:
+          - Times New Roman
+          - Calibri
+          - Arial
+          - Georgia
+          - Lucida Sans Unicode
+      font_size:
+        description: Font size in points
+        type: string
+        required: false
+        default: "12"
+      artifact_name:
+        description: Name of the uploaded workflow artifact
+        type: string
+        required: false
+        default: apa7-docx
+      package_ref:
+        description: Ignored when this repository contains the apa7-docx package
+        type: string
+        required: false
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install apa7-docx
+        env:
+          APA_PACKAGE_REF: ${{ inputs.package_ref }}
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f src/apa7_docx/generator.py ]; then
+            python -m pip install .
+          else
+            python -m pip install "git+https://github.com/atamburino/apa7-docx.git@${APA_PACKAGE_REF}"
+          fi
+
+      - name: Convert Markdown to docx
+        env:
+          APA_SOURCE: ${{ inputs.source }}
+          APA_OUTPUT: ${{ inputs.output }}
+          APA_FONT: ${{ inputs.font }}
+          APA_FONT_SIZE: ${{ inputs.font_size }}
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+          from pathlib import Path
+
+          from apa7_docx import generate
+
+          pattern = os.environ.get("APA_SOURCE") or "**/assignment.md"
+          font = os.environ.get("APA_FONT") or "Times New Roman"
+          font_size_raw = (os.environ.get("APA_FONT_SIZE") or "").strip()
+          output_name = (os.environ.get("APA_OUTPUT") or "").strip()
+          font_size = float(font_size_raw) if font_size_raw else None
+
+          files = sorted(
+              path
+              for path in Path(".").glob(pattern)
+              if path.is_file() and path.suffix.lower() == ".md"
+          )
+          if not files:
+              print(f"No Markdown files matched: {pattern}", file=sys.stderr)
+              sys.exit(1)
+
+          dist = Path("dist")
+          dist.mkdir(exist_ok=True)
+          for path in files:
+              if len(files) == 1 and output_name:
+                  name = Path(output_name).name
+                  if not name.lower().endswith(".docx"):
+                      name = f"{name}.docx"
+                  dest = dist / name
+              else:
+                  slug = path.with_suffix("").as_posix().replace("/", "-").replace("\\", "-")
+                  dest = dist / f"{slug}.docx"
+              written = generate(path, dest, font=font, font_size=font_size)
+              print(written)
+          PY
+
+      - name: Upload docx artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: dist/**/*.docx
+          if-no-files-found: error
