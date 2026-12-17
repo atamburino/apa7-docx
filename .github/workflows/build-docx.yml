@@ -1,32 +1,32 @@
 name: Build APA 7 docx
 
+# On a pull request (with no input_path) this builds every assignment.md that
+# changed, or whose images changed, and comments the download links on the PR.
+# With input_path it builds that one file.
+
 on:
   workflow_call:
     inputs:
       input_path:
-        description: Path to the Markdown file in the calling repo (for example week1/1-3-data-modeling/assignment.md)
-        required: true
+        description: One Markdown file to convert. Leave empty on pull requests to build what changed.
+        required: false
         type: string
+        default: ""
       output_path:
-        description: Where to write the .docx (defaults to input_path with a .docx extension)
+        description: Where to write the .docx (only with input_path)
         required: false
         type: string
         default: ""
       font:
-        description: Font name (Times New Roman, Calibri, Arial, Georgia, Lucida Sans Unicode)
+        description: Font name. Empty uses the paper's frontmatter, then Times New Roman.
         required: false
         type: string
-        default: "Times New Roman"
+        default: ""
       font_size:
-        description: Font size in points
+        description: Font size in points. Empty uses the paper's frontmatter, then 12.
         required: false
         type: string
-        default: "12"
-      artifact_name:
-        description: Name of the uploaded artifact
-        required: false
-        type: string
-        default: "apa7-docx"
+        default: ""
   workflow_dispatch:
     inputs:
       input_path:
@@ -35,7 +35,7 @@ on:
         type: string
         default: "assignment.md"
       output_path:
-        description: Where to write the .docx (defaults to input_path with a .docx extension)
+        description: Where to write the .docx
         required: false
         type: string
         default: ""
@@ -43,8 +43,9 @@ on:
         description: APA 7 font
         required: false
         type: choice
-        default: "Times New Roman"
+        default: "From the paper"
         options:
+          - "From the paper"
           - "Times New Roman"
           - "Calibri"
           - "Arial"
@@ -54,56 +55,118 @@ on:
         description: Font size in points
         required: false
         type: string
-        default: "12"
-      artifact_name:
-        description: Name of the uploaded artifact
-        required: false
-        type: string
-        default: "apa7-docx"
+        default: ""
 
-permissions:
-  contents: read
+# No top-level permissions: the comment job uses whatever the caller grants, so
+# callers that never run on pull requests do not need pull-requests: write.
 
 jobs:
-  build:
+  plan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      papers: ${{ steps.plan.outputs.papers }}
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-
-      - name: Install apa7-docx
-        run: python -m pip install "git+https://github.com/atamburino/apa7-docx.git"
-
-      - name: Generate docx
-        id: generate
+      - run: python -m pip install "git+https://github.com/atamburino/apa7-docx.git"
+      - name: Pick the papers to build
+        id: plan
         env:
           INPUT_PATH: ${{ inputs.input_path }}
           OUTPUT_PATH: ${{ inputs.output_path }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          papers=$(python -m apa7_docx.changed --input "$INPUT_PATH" --output "$OUTPUT_PATH" --base "$BASE_SHA" --head "$HEAD_SHA")
+          echo "$papers"
+          echo "papers=$papers" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.papers != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        paper: ${{ fromJSON(needs.plan.outputs.papers) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install "git+https://github.com/atamburino/apa7-docx.git"
+      - name: Generate docx
+        env:
+          INPUT_PATH: ${{ matrix.paper.input }}
+          OUTPUT_PATH: ${{ matrix.paper.output }}
           FONT: ${{ inputs.font }}
           FONT_SIZE: ${{ inputs.font_size }}
         run: |
           set -euo pipefail
-          if [ -z "${OUTPUT_PATH}" ]; then
-            OUTPUT_PATH="${INPUT_PATH%.*}.docx"
+          args=("$INPUT_PATH" -o "$OUTPUT_PATH")
+          if [ -n "$FONT" ] && [ "$FONT" != "From the paper" ]; then
+            args+=(--font "$FONT")
           fi
-          args=("${INPUT_PATH}" -o "${OUTPUT_PATH}")
-          if [ -n "${FONT}" ]; then
-            args+=(--font "${FONT}")
-          fi
-          if [ -n "${FONT_SIZE}" ]; then
-            args+=(--font-size "${FONT_SIZE}")
+          if [ -n "$FONT_SIZE" ]; then
+            args+=(--font-size "$FONT_SIZE")
           fi
           apa7-docx "${args[@]}"
-          echo "output=${OUTPUT_PATH}" >> "${GITHUB_OUTPUT}"
-
-      - name: Upload docx
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: ${{ inputs.artifact_name }}
-          path: ${{ steps.generate.outputs.output }}
+          path: ${{ matrix.paper.output }}
+          archive: false
+          overwrite: true
           if-no-files-found: error
+
+  comment:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v9
+        env:
+          PAPERS: ${{ needs.plan.outputs.papers }}
+        with:
+          script: |
+            const marker = '<!-- apa7-docx -->';
+            const papers = JSON.parse(process.env.PAPERS);
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+
+            const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts,
+              { owner, repo, run_id: context.runId });
+            const lines = papers.map(({ input, output }) => {
+              const name = output.split('/').pop();
+              const found = artifacts.find(a => a.name === name);
+              return found
+                ? `- \`${input}\`: [${name}](${runUrl}/artifacts/${found.id})`
+                : `- \`${input}\`: build failed, see [the run](${runUrl})`;
+            });
+
+            const comments = await github.paginate(github.rest.issues.listComments,
+              { owner, repo, issue_number });
+            const previous = comments.find(c =>
+              c.user.login === 'github-actions[bot]' && c.body.startsWith(marker));
+            if (!papers.length && !previous) return;
+
+            const sha = context.payload.pull_request.head.sha.slice(0, 7);
+            const body = [marker, `**APA 7 documents** for ${sha}`, '',
+              ...(papers.length ? lines : ['No papers to build in this pull request.'])].join('\n');
+            if (previous) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: previous.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }

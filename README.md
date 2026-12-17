@@ -86,48 +86,43 @@ Markdown rules:
 
 ## GitHub Actions
 
-`.github/workflows/build-docx.yml` is a reusable workflow. It can be called from another repo (`workflow_call`) or run by hand in this repo (`workflow_dispatch`, with a font dropdown).
+`.github/workflows/build-docx.yml` is a reusable workflow. On a pull request it builds every `assignment.md` that changed, or whose images changed, and comments a download link for each `.docx` on the PR. Later pushes update the same comment.
 
-Caller workflow for `cs590`, saved as `.github/workflows/docx.yml`:
+Save this in your school repo as `.github/workflows/docx.yml`:
 
 ```yaml
 name: Build APA 7 docx
 
 on:
-  push:
+  pull_request:
     paths:
       - "**/assignment.md"
-  workflow_dispatch:
-    inputs:
-      input_path:
-        description: Markdown file to convert
-        required: true
-        type: string
-        default: "week1/1-3-data-modeling/assignment.md"
-      font:
-        description: APA 7 font
-        required: false
-        type: choice
-        default: "Times New Roman"
-        options:
-          - "Times New Roman"
-          - "Calibri"
-          - "Arial"
-          - "Georgia"
-          - "Lucida Sans Unicode"
+      - "**/*.png"
+      - "**/*.jpg"
+      - "**/*.jpeg"
+      - "**/*.gif"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: docx-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     uses: atamburino/apa7-docx/.github/workflows/build-docx.yml@main
-    with:
-      input_path: ${{ inputs.input_path || 'week1/1-3-data-modeling/assignment.md' }}
-      font: ${{ inputs.font || 'Times New Roman' }}
-      artifact_name: cs590-docx
 ```
 
-If `apa7-docx` is private, the calling repo needs read access to it, and `pip install` from git inside Actions needs a token. A public `apa7-docx` avoids that.
+Notes:
 
-The finished `.docx` is uploaded as a workflow artifact.
+- Only files named `assignment.md` are built on pull requests.
+- The comparison covers the whole pull request, so every run lists all of its papers.
+- Each `.docx` is named after its folder, for example `week1-1-3-data-modeling.docx`.
+- Download links need a GitHub sign-in and expire with the artifact (90 days by default).
+- Pull requests from forks are built but not commented on.
+- To build a single file instead, pass `with: input_path: path/to/file.md`.
 
 ## Development
 
