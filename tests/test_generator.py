@@ -16,11 +16,11 @@ from apa7_docx.cli import main
 from apa7_docx.parser import Figure, Heading, Paragraph, ParseError, runs_text
 
 FRONTMATTER = """---
-title: Data Modeling for USDA Child Nutrition
-author: Andrew Tamburino
-institution: Southern New Hampshire University
-course: CS-590 Database Design & Development
-instructor: Ron Miller
+title: How Plants Make Food
+author: Sam Student
+institution: Example University
+course: BIO-101 Introduction to Biology
+instructor: Dr. Jordan Lee
 date: December 2026
 ---
 """
@@ -61,7 +61,7 @@ def paper(tmp_path: Path) -> Path:
     (tmp_path / "img").mkdir()
     (tmp_path / "img" / "erd.png").write_bytes(png_bytes(40, 20))
     figure = (
-        "![USDA Child Nutrition Database Entity-Relationship Diagram](img/erd.png)\n\n"
+        "![The Photosynthesis Cycle](img/erd.png)\n\n"
         "*Note.* PK marks a primary key and FK marks a foreign key.\n\n"
     )
     md = tmp_path / "assignment.md"
@@ -82,11 +82,11 @@ def texts(doc: Document) -> list[str]:
 def test_frontmatter_parsing(paper: Path):
     parsed = parse_markdown(paper)
     assert parsed.metadata == PaperMetadata(
-        title="Data Modeling for USDA Child Nutrition",
-        author="Andrew Tamburino",
-        institution="Southern New Hampshire University",
-        course="CS-590 Database Design & Development",
-        instructor="Ron Miller",
+        title="How Plants Make Food",
+        author="Sam Student",
+        institution="Example University",
+        course="BIO-101 Introduction to Biology",
+        instructor="Dr. Jordan Lee",
         date="December 2026",
     )
     headings = [(b.text, b.level) for b in parsed.blocks if isinstance(b, Heading)]
@@ -117,18 +117,6 @@ def test_frontmatter_font_and_missing_fields(tmp_path: Path):
     bad.write_text("---\ntitle: Only Title\n---\n\nBody.\n")
     with pytest.raises(ParseError, match="author"):
         parse_markdown(bad)
-
-
-def test_legacy_cs590_title_block():
-    legacy = Path("/workspace/cs590/m1/1-3-data-modeling/assignment.md")
-    if not legacy.exists():
-        pytest.skip("cs590 sample not on this machine")
-    parsed = parse_markdown(legacy)
-    assert parsed.metadata.title == "Data Modeling for USDA Child Nutrition"
-    assert parsed.metadata.instructor == "Ron Miller"
-    assert [b.number for b in parsed.blocks if isinstance(b, Figure)] == [1]
-    assert not any(isinstance(b, Paragraph) and b.runs and runs_text(b.runs).strip() == "Figure 1" for b in parsed.blocks)
-    assert len(parsed.references) == 3
 
 
 # ------------------------------------------------------------------ styling
@@ -180,11 +168,11 @@ def test_cover_page(paper: Path):
     paras = doc.paragraphs
     assert [p.text for p in paras[:4]] == ["", "", "", ""]
     expected = [
-        "Data Modeling for USDA Child Nutrition",
-        "Andrew Tamburino",
-        "Southern New Hampshire University",
-        "CS-590 Database Design & Development",
-        "Ron Miller",
+        "How Plants Make Food",
+        "Sam Student",
+        "Example University",
+        "BIO-101 Introduction to Biology",
+        "Dr. Jordan Lee",
         "December 2026",
     ]
     assert [p.text for p in paras[4:10]] == expected
@@ -194,7 +182,7 @@ def test_cover_page(paper: Path):
     assert not paras[5].runs[0].bold
     assert paras[10]._p.xpath('.//w:br[@w:type="page"]')
     # Body repeats the full title, bold and centered.
-    assert paras[11].text == "Data Modeling for USDA Child Nutrition"
+    assert paras[11].text == "How Plants Make Food"
     assert paras[11].runs[0].bold is True
     assert paras[11].alignment == WD_ALIGN_PARAGRAPH.CENTER
 
@@ -229,7 +217,7 @@ def test_figure(paper: Path, tmp_path: Path):
     label = paras[idx]
     assert label.runs[0].bold is True
     caption = paras[idx + 1]
-    assert caption.text == "USDA Child Nutrition Database Entity-Relationship Diagram"
+    assert caption.text == "The Photosynthesis Cycle"
     assert caption.runs[0].italic is True
     image = paras[idx + 2]
     assert image.alignment == WD_ALIGN_PARAGRAPH.CENTER

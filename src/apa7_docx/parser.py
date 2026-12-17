@@ -1,4 +1,4 @@
-"""Parse assignment Markdown (YAML frontmatter or the cs590 title-block layout)."""
+"""Parse assignment Markdown (YAML frontmatter or a title-block layout)."""
 
 from __future__ import annotations
 
@@ -154,7 +154,7 @@ def _split_frontmatter(lines: list[str]) -> tuple[dict | None, list[str]]:
 
 
 def _legacy_title_block(lines: list[str]) -> tuple[PaperMetadata | None, list[str]]:
-    """Handle the cs590 assignment.md layout:
+    """Handle the title-block assignment.md layout:
 
     # Title / author / institution / course / instructor / date / --- / # Title / body
     """
